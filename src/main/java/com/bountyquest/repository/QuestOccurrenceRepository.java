@@ -12,6 +12,23 @@ import java.util.List;
 import java.util.Optional;
 
 public interface QuestOccurrenceRepository extends JpaRepository<QuestOccurrence, Long> {
+
+    Optional<QuestOccurrence> findByTaskIdAndScheduledDate(Long taskId, LocalDate scheduledDate);
+
+    @Query("""
+    SELECT o FROM QuestOccurrence o
+    JOIN FETCH o.task t
+    JOIN FETCH t.category
+    WHERE o.user.id = :userId
+      AND o.scheduledDate BETWEEN :startDate AND :endDate
+    ORDER BY o.scheduledDate ASC, t.taskType ASC, o.id ASC
+    """)
+    List<QuestOccurrence> findByUserIdAndDateRangeWithTask(
+            @Param("userId") Long userId,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate
+    );
+
     Optional<QuestOccurrence> findByIdAndUserId(Long id, Long userId);
 
     boolean existsByTaskIdAndScheduledDate(Long taskId, LocalDate scheduledDate);
