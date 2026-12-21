@@ -1,4 +1,3 @@
-// UserAchievement.java
 package com.bountyquest.entity;
 
 import jakarta.persistence.*;

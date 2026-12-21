@@ -1,4 +1,3 @@
-// QuestOccurrence.java
 package com.bountyquest.entity;
 
 import com.bountyquest.enums.OccurrenceStatus;

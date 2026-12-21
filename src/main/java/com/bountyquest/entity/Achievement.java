@@ -1,4 +1,3 @@
-// Achievement.java
 package com.bountyquest.entity;
 
 import com.bountyquest.enums.AchievementType;

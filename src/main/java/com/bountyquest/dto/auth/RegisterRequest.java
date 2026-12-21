@@ -1,4 +1,3 @@
-// RegisterRequest.java
 package com.bountyquest.dto.auth;
 
 import jakarta.validation.constraints.Email;

@@ -1,4 +1,3 @@
-// ResourceNotFoundException.java
 package com.bountyquest.exception;
 
 public class ResourceNotFoundException extends RuntimeException {

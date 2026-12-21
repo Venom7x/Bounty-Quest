@@ -1,4 +1,3 @@
-// UserSettingsRepository.java
 package com.bountyquest.repository;
 
 import com.bountyquest.entity.UserSettings;

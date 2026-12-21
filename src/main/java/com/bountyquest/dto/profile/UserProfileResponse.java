@@ -1,4 +1,3 @@
-// UserProfileResponse.java
 package com.bountyquest.dto.profile;
 
 import java.time.Instant;

@@ -1,4 +1,3 @@
-// ApiErrorResponse.java
 package com.bountyquest.exception;
 
 import com.fasterxml.jackson.annotation.JsonInclude;

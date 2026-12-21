@@ -1,4 +1,3 @@
-// HabitCheckinRepository.java
 package com.bountyquest.repository;
 
 import com.bountyquest.entity.HabitCheckin;

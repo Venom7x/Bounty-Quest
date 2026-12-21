@@ -1,4 +1,3 @@
-// GlobalExceptionHandler.java
 package com.bountyquest.exception;
 
 import jakarta.servlet.http.HttpServletRequest;
