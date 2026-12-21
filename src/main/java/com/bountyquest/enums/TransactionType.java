@@ -1,0 +1,12 @@
+package com.bountyquest.enums;
+
+public enum TransactionType {
+    POSITIVE_QUEST_REWARD,
+    POSITIVE_QUEST_PENALTY,
+    NEGATIVE_QUEST_REWARD,
+    NEGATIVE_QUEST_PENALTY,
+    ACHIEVEMENT_REWARD,
+    BONUS_REWARD,
+    MANUAL_ADJUSTMENT,
+    REVERSAL
+}
