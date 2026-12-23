@@ -1,5 +1,15 @@
 package com.bountyquest.dto.task;
 
+import com.bountyquest.enums.Difficulty;
+import com.bountyquest.enums.Frequency;
+import com.bountyquest.enums.Priority;
+import com.bountyquest.enums.TaskType;
+import jakarta.validation.constraints.*;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalTime;
+
 public record TaskRequest(
         @NotNull(message = "Category is required") Long categoryId,
         @NotBlank(message = "Title is required") @Size(max = 150) String title,

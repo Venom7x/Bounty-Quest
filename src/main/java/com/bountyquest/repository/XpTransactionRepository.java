@@ -13,7 +13,9 @@ import java.util.Optional;
 
 public interface XpTransactionRepository extends JpaRepository<XpTransaction, Long> {
     boolean existsByIdempotencyKey(String idempotencyKey);
+    List<XpTransaction> findTop10ByUserIdOrderByCreatedAtDesc(Long userId);
 
+    List<XpTransaction> findByUserIdAndCycleDate(Long userId, LocalDate cycleDate);
     Page<XpTransaction> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
 
     Optional<XpTransaction> findTopByOccurrenceIdAndTransactionTypeInOrderByCreatedAtDesc(

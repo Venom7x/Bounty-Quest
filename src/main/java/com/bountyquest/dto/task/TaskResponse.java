@@ -1,5 +1,15 @@
 package com.bountyquest.dto.task;
 
+import com.bountyquest.enums.Difficulty;
+import com.bountyquest.enums.Frequency;
+import com.bountyquest.enums.Priority;
+import com.bountyquest.enums.TaskType;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+
 public record TaskResponse(
         Long id,
         Long categoryId,

@@ -1,8 +1,8 @@
 package com.bountyquest.dto.quest;
 
-import com.bountyquest.enums.Difficulty;
-import com.bountyquest.enums.Priority;
+import com.bountyquest.enums.*;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 

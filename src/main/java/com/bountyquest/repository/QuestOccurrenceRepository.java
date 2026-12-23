@@ -76,4 +76,7 @@ public interface QuestOccurrenceRepository extends JpaRepository<QuestOccurrence
     );
 
     List<QuestOccurrence> findByUserIdAndTaskIdAndStatusIn(Long userId, Long taskId, List<OccurrenceStatus> statuses);
+
+    @Query("SELECT MIN(o.scheduledDate) FROM QuestOccurrence o WHERE o.user.id = :userId")
+    Optional<LocalDate> findEarliestScheduledDateByUserId(@Param("userId") Long userId);
 }

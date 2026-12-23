@@ -1,7 +1,9 @@
 package com.bountyquest.dto.habit;
 
 import com.bountyquest.enums.CheckinStatus;
+import com.bountyquest.enums.Difficulty;
 
+import java.time.Instant;
 import java.time.LocalDate;
 
 public record HabitCheckinResponse(
