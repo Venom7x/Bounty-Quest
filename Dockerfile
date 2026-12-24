@@ -1,11 +1,17 @@
+# Stage 1: Build with Maven using Google's mirror
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /app
-COPY pom.xml .
-RUN mvn -B dependency:go-offline || true
-COPY src ./src
-RUN mvn -B -Dmaven.wagon.http.retryHandler.count=5 clean package -DskipTests
 
+COPY settings.xml /root/.m2/settings.xml
+COPY pom.xml .
+RUN mvn -B dependency:go-offline
+
+COPY src ./src
+RUN mvn -B clean package -DskipTests
+
+# Stage 2: Lightweight runtime image
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=build /app/target/*.jar app.jar
+EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]
