@@ -51,6 +51,11 @@ public class DailyQuestController {
         return ResponseEntity.ok(occurrenceService.completePositiveQuest(SecurityUtils.getCurrentUserId(), id));
     }
 
+    @PatchMapping("/{id}/undo")
+    public ResponseEntity<QuestActionResponse> undoCompleteQuest(@PathVariable Long id) {
+        return ResponseEntity.ok(occurrenceService.undoCompleteQuest(SecurityUtils.getCurrentUserId(), id));
+    }
+
     @PatchMapping("/{id}/cancel")
     public ResponseEntity<QuestOccurrenceResponse> cancelQuest(@PathVariable Long id) {
         return ResponseEntity.ok(occurrenceService.cancelPositiveQuest(SecurityUtils.getCurrentUserId(), id));

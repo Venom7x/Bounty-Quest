@@ -39,6 +39,55 @@ public class QuestOccurrenceService {
     private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
+    public QuestActionResponse undoCompleteQuest(Long userId, Long occurrenceId) {
+        QuestOccurrence occurrence = occurrenceRepository
+                .findByIdAndUserId(occurrenceId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Quest occurrence not found."));
+
+        if (occurrence.getTask().getTaskType() != TaskType.POSITIVE) {
+            throw new BusinessRuleException("Negative habits must be corrected via the habit correction endpoint.");
+        }
+        if (occurrence.getStatus() != OccurrenceStatus.COMPLETED) {
+            throw new BusinessRuleException("Only completed quests can be undone.");
+        }
+
+        User user = occurrence.getUser();
+        UserSettings settings = userSettingsRepository.findByUserId(userId).orElse(null);
+        LocalDate currentCycleDate = cycleTimeService.getCurrentCycleDate(
+                cycleTimeService.resolveZone(user, settings),
+                cycleTimeService.resolveResetTime(settings),
+                Instant.now()
+        );
+
+        if (!occurrence.getScheduledDate().equals(currentCycleDate)) {
+            throw new BusinessRuleException("Past settled cycles cannot be undone.");
+        }
+
+        Integer awardedXp = occurrence.getXpAwarded();
+        int xpToReverse = awardedXp != null ? awardedXp : 0;
+        String reversalKey = "POS_UNDO:OCC_" + occurrenceId + ":" + Instant.now().toEpochMilli();
+
+        XpMutationResult xpResult = xpLedgerService.applyXpChange(
+                userId,
+                occurrence.getTask(),
+                occurrence,
+                TransactionType.REVERSAL,
+                -xpToReverse,
+                "Undid Quest Completion: " + occurrence.getTask().getTitle(),
+                reversalKey,
+                currentCycleDate
+        );
+
+        occurrence.setStatus(OccurrenceStatus.PENDING);
+        occurrence.setCompletedAt(null);
+        occurrence.setProcessedAt(null);
+        occurrence.setXpAwarded(0);
+        occurrenceRepository.save(occurrence);
+
+        return new QuestActionResponse(toResponse(occurrence, null), xpResult);
+    }
+
+    @Transactional
     public QuestOccurrence spawnOccurrenceIfAbsent(Task task, LocalDate cycleDate, ZoneId zone, LocalTime resetTime) {
         return occurrenceRepository.findByTaskIdAndScheduledDate(task.getId(), cycleDate)
                 .orElseGet(() -> {
@@ -74,7 +123,6 @@ public class QuestOccurrenceService {
         LocalDate currentCycleDate = cycleTimeService.getCurrentCycleDate(zone, resetTime, Instant.now());
         LocalDate targetDate = requestedDate != null ? requestedDate : currentCycleDate;
 
-        // Ensure today's active recurring tasks are materialized before querying
         if (targetDate.equals(currentCycleDate)) {
             spawnActiveRecurringTasksForDate(userId, targetDate, zone, resetTime);
         }
@@ -85,7 +133,7 @@ public class QuestOccurrenceService {
                 .collect(Collectors.toMap(hc -> hc.getOccurrence().getId(), Function.identity(), (a, b) -> a));
 
         return occurrences.stream()
-                .map(occ -> toResponse(occ, checkinsByOccId.get(occ.getId())))
+                .map(occurrence -> toResponse(occurrence, checkinsByOccId.get(occurrence.getId())))
                 .toList();
     }
 
@@ -104,124 +152,126 @@ public class QuestOccurrenceService {
 
         return occurrenceRepository.findByUserIdAndDateRangeWithTask(userId, weekStart, weekEnd)
                 .stream()
-                .map(occ -> toResponse(occ, null))
+                .map(occurrence -> toResponse(occurrence, null))
                 .toList();
     }
 
     @Transactional
-    public QuestOccurrenceResponse createAdHocDailyQuest(Long userId, CreateDailyQuestRequest req) {
+    public QuestOccurrenceResponse createAdHocDailyQuest(Long userId, CreateDailyQuestRequest request) {
         User user = getUser(userId);
         UserSettings settings = userSettingsRepository.findByUserId(userId).orElse(null);
         ZoneId zone = cycleTimeService.resolveZone(user, settings);
         LocalTime resetTime = cycleTimeService.resolveResetTime(settings);
-        LocalDate targetDate = req.scheduledDate() != null
-                ? req.scheduledDate()
+        LocalDate targetDate = request.scheduledDate() != null
+                ? request.scheduledDate()
                 : cycleTimeService.getCurrentCycleDate(zone, resetTime, Instant.now());
 
-        TaskCategory category = taskCategoryRepository.findAccessibleById(req.categoryId(), userId)
+        TaskCategory category = taskCategoryRepository.findAccessibleById(request.categoryId(), userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Task category not found."));
 
         Task task = taskRepository.save(Task.builder()
                 .user(user)
                 .category(category)
-                .title(req.title().trim())
-                .description(req.description())
+                .title(request.title().trim())
+                .description(request.description())
                 .taskType(TaskType.POSITIVE)
-                .priority(req.priority() != null ? req.priority() : Priority.MEDIUM)
-                .difficulty(req.difficulty() != null ? req.difficulty() : Difficulty.MEDIUM)
+                .priority(request.priority() != null ? request.priority() : Priority.MEDIUM)
+                .difficulty(request.difficulty() != null ? request.difficulty() : Difficulty.MEDIUM)
                 .frequency(Frequency.ONCE)
-                .estimatedMinutes(req.estimatedMinutes())
-                .xpReward(req.xpReward())
-                .xpPenalty(req.xpPenalty())
+                .estimatedMinutes(request.estimatedMinutes())
+                .xpReward(request.xpReward())
+                .xpPenalty(request.xpPenalty())
                 .lateRewardMultiplier(new BigDecimal("0.50"))
                 .startDate(targetDate)
                 .endDate(targetDate)
-                .deadlineTime(req.deadlineTime())
+                .deadlineTime(request.deadlineTime())
                 .isActive(true)
                 .build());
 
-        QuestOccurrence occ = spawnOccurrenceIfAbsent(task, targetDate, zone, resetTime);
-        return toResponse(occ, null);
+        QuestOccurrence occurrence = spawnOccurrenceIfAbsent(task, targetDate, zone, resetTime);
+        return toResponse(occurrence, null);
     }
 
     @Transactional
     public QuestActionResponse completePositiveQuest(Long userId, Long occurrenceId) {
-        QuestOccurrence occ = occurrenceRepository.findByIdAndUserId(occurrenceId, userId)
+        QuestOccurrence occurrence = occurrenceRepository.findByIdAndUserId(occurrenceId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Quest occurrence not found."));
-        Task task = occ.getTask();
+        Task task = occurrence.getTask();
 
         if (task.getTaskType() != TaskType.POSITIVE) {
             throw new BusinessRuleException("Negative habits must be resolved via the habit check-in endpoint.");
         }
-        if (occ.getStatus() == OccurrenceStatus.COMPLETED) {
+        if (occurrence.getStatus() == OccurrenceStatus.COMPLETED) {
             throw new BusinessRuleException("Quest is already completed.");
         }
-        if (occ.getStatus() == OccurrenceStatus.CANCELLED || occ.getStatus() == OccurrenceStatus.MISSED) {
-            throw new BusinessRuleException("Cannot complete a quest with status: " + occ.getStatus());
+        if (occurrence.getStatus() == OccurrenceStatus.CANCELLED || occurrence.getStatus() == OccurrenceStatus.MISSED) {
+            throw new BusinessRuleException("Cannot complete a quest with status: " + occurrence.getStatus());
         }
 
         UserSettings settings = userSettingsRepository.findByUserId(userId).orElse(null);
-        ZoneId zone = cycleTimeService.resolveZone(occ.getUser(), settings);
+        ZoneId zone = cycleTimeService.resolveZone(occurrence.getUser(), settings);
         LocalTime resetTime = cycleTimeService.resolveResetTime(settings);
         Instant now = Instant.now();
 
-        boolean late = cycleTimeService.isPastDeadline(occ, task, zone, resetTime, now);
-        int rewardXp = late
+        boolean isLate = cycleTimeService.isPastDeadline(occurrence, task, zone, resetTime, now);
+        int rewardXp = isLate
                 ? BigDecimal.valueOf(task.getXpReward())
                 .multiply(task.getLateRewardMultiplier())
                 .setScale(0, RoundingMode.HALF_UP)
                 .intValue()
                 : task.getXpReward();
 
-        String desc = late
+        String description = isLate
                 ? "Completed late: " + task.getTitle()
                 : "Completed: " + task.getTitle();
+
+        String rewardKey = "POS_REWARD:OCC_" + occurrence.getId() + ":" + now.toEpochMilli();
 
         XpMutationResult xpResult = xpLedgerService.applyXpChange(
                 userId,
                 task,
-                occ,
+                occurrence,
                 TransactionType.POSITIVE_QUEST_REWARD,
                 rewardXp,
-                desc,
-                "POS_REWARD:OCC_" + occ.getId(),
-                occ.getScheduledDate()
+                description,
+                rewardKey,
+                occurrence.getScheduledDate()
         );
 
-        occ.setStatus(OccurrenceStatus.COMPLETED);
-        occ.setCompletedAt(now);
-        occ.setXpAwarded(Math.max(0, xpResult.actualXpDelta()));
-        occ.setProcessedAt(now);
-        occurrenceRepository.save(occ);
+        occurrence.setStatus(OccurrenceStatus.COMPLETED);
+        occurrence.setCompletedAt(now);
+        occurrence.setXpAwarded(Math.max(0, xpResult.actualXpDelta()));
+        occurrence.setProcessedAt(now);
+        occurrenceRepository.save(occurrence);
 
-        eventPublisher.publishEvent(new QuestCompletedEvent(userId, occ.getId(), occ.getScheduledDate()));
-        return new QuestActionResponse(toResponse(occ, null), xpResult);
+        eventPublisher.publishEvent(new QuestCompletedEvent(userId, occurrence.getId(), occurrence.getScheduledDate()));
+        return new QuestActionResponse(toResponse(occurrence, null), xpResult);
     }
 
     @Transactional
     public QuestOccurrenceResponse startQuest(Long userId, Long occurrenceId) {
-        QuestOccurrence occ = occurrenceRepository.findByIdAndUserId(occurrenceId, userId)
+        QuestOccurrence occurrence = occurrenceRepository.findByIdAndUserId(occurrenceId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Quest occurrence not found."));
-        if (occ.getTask().getTaskType() != TaskType.POSITIVE || occ.getStatus() != OccurrenceStatus.PENDING) {
+        if (occurrence.getTask().getTaskType() != TaskType.POSITIVE || occurrence.getStatus() != OccurrenceStatus.PENDING) {
             throw new BusinessRuleException("Only PENDING positive quests can be marked IN_PROGRESS.");
         }
-        occ.setStatus(OccurrenceStatus.IN_PROGRESS);
-        return toResponse(occurrenceRepository.save(occ), null);
+        occurrence.setStatus(OccurrenceStatus.IN_PROGRESS);
+        return toResponse(occurrenceRepository.save(occurrence), null);
     }
 
     @Transactional
     public QuestOccurrenceResponse cancelPositiveQuest(Long userId, Long occurrenceId) {
-        QuestOccurrence occ = occurrenceRepository.findByIdAndUserId(occurrenceId, userId)
+        QuestOccurrence occurrence = occurrenceRepository.findByIdAndUserId(occurrenceId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Quest occurrence not found."));
-        if (occ.getTask().getTaskType() != TaskType.POSITIVE) {
+        if (occurrence.getTask().getTaskType() != TaskType.POSITIVE) {
             throw new BusinessRuleException("Use EXCUSED status for negative habits instead of cancelling.");
         }
-        if (occ.getStatus() != OccurrenceStatus.PENDING && occ.getStatus() != OccurrenceStatus.IN_PROGRESS) {
+        if (occurrence.getStatus() != OccurrenceStatus.PENDING && occurrence.getStatus() != OccurrenceStatus.IN_PROGRESS) {
             throw new BusinessRuleException("Only active quests can be cancelled before settlement.");
         }
-        occ.setStatus(OccurrenceStatus.CANCELLED);
-        occ.setProcessedAt(Instant.now());
-        return toResponse(occurrenceRepository.save(occ), null);
+        occurrence.setStatus(OccurrenceStatus.CANCELLED);
+        occurrence.setProcessedAt(Instant.now());
+        return toResponse(occurrenceRepository.save(occurrence), null);
     }
 
     public void spawnActiveRecurringTasksForDate(Long userId, LocalDate cycleDate, ZoneId zone, LocalTime resetTime) {
@@ -237,32 +287,32 @@ public class QuestOccurrenceService {
         }
     }
 
-    public QuestOccurrenceResponse toResponse(QuestOccurrence occ, HabitCheckin checkin) {
-        Task task = occ.getTask();
-        TaskCategory cat = task.getCategory();
+    public QuestOccurrenceResponse toResponse(QuestOccurrence occurrence, HabitCheckin checkin) {
+        Task task = occurrence.getTask();
+        TaskCategory category = task.getCategory();
         return new QuestOccurrenceResponse(
-                occ.getId(),
+                occurrence.getId(),
                 task.getId(),
                 task.getTitle(),
                 task.getDescription(),
                 task.getTaskType(),
-                cat.getName(),
-                cat.getIcon(),
-                cat.getColor(),
+                category.getName(),
+                category.getIcon(),
+                category.getColor(),
                 task.getPriority(),
                 task.getDifficulty(),
                 task.getFrequency(),
                 task.getEstimatedMinutes(),
                 task.getXpReward(),
                 task.getXpPenalty(),
-                occ.getScheduledDate(),
+                occurrence.getScheduledDate(),
                 task.getDeadlineTime(),
-                occ.getCycleStartAt(),
-                occ.getCycleEndAt(),
-                occ.getStatus(),
-                occ.getCompletedAt(),
-                occ.getXpAwarded(),
-                occ.getXpDeducted(),
+                occurrence.getCycleStartAt(),
+                occurrence.getCycleEndAt(),
+                occurrence.getStatus(),
+                occurrence.getCompletedAt(),
+                occurrence.getXpAwarded(),
+                occurrence.getXpDeducted(),
                 checkin != null ? checkin.getId() : null,
                 checkin != null ? checkin.getCheckinStatus() : null,
                 checkin != null ? checkin.getNotes() : null,
