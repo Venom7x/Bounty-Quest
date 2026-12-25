@@ -62,7 +62,7 @@ public class PlayerProgressController {
     @GetMapping("/calendar")
     public ResponseEntity<List<DailyCalendarCell>> getMonthlyCalendar(
             @RequestParam(required = false) String month) {
-        YearMonth ym = (month != null && !month.isBlank()) ? YearMonth.parse(month) : YearMonth.now();
-        return ResponseEntity.ok(dashboardService.getMonthlyCalendar(SecurityUtils.getCurrentUserId(), ym));
+        YearMonth yearMonth = (month != null && !month.isBlank()) ? YearMonth.parse(month) : YearMonth.now();
+        return ResponseEntity.ok(dashboardService.getMonthlyCalendar(SecurityUtils.getCurrentUserId(), yearMonth));
     }
 }

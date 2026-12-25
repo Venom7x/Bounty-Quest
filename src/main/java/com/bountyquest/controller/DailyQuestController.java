@@ -55,4 +55,5 @@ public class DailyQuestController {
     public ResponseEntity<QuestOccurrenceResponse> cancelQuest(@PathVariable Long id) {
         return ResponseEntity.ok(occurrenceService.cancelPositiveQuest(SecurityUtils.getCurrentUserId(), id));
     }
+
 }
